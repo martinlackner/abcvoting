@@ -1531,10 +1531,16 @@ def _seq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_commi
     # build committees starting with the empty set
     partial_committees = [()]
     winning_committees = set()
+    explored_committees = set()
 
     while partial_committees:
         new_partial_committees = []
         committee = partial_committees.pop()
+        # Marginal scores depend on the selected candidates, not their order.
+        committee_key = tuple(sorted(committee))
+        if committee_key in explored_committees:
+            continue
+        explored_committees.add(committee_key)
         # marginal utility gained by adding candidate to the committee
         additional_score_cand = scores.marginal_thiele_scores_add(
             marginal_scorefct, profile, committee

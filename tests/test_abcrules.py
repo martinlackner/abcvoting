@@ -10,7 +10,7 @@ import math
 from abcvoting.abcrules_gurobi import _gurobi_thiele_methods
 from abcvoting.output import VERBOSITY_TO_NAME, WARNING, INFO, DETAILS, DEBUG, output
 from abcvoting.preferences import Profile, Voter
-from abcvoting import abcrules, misc, fileio, generate
+from abcvoting import abcrules, misc, fileio, generate, scores
 from itertools import combinations
 
 MARKS = {
@@ -1110,6 +1110,30 @@ def test_seqpav_irresolute():
 
     committees = abcrules.compute("seqpav", profile, committeesize, resolute=True)
     assert committees == [{0, 2}]
+
+
+@pytest.mark.parametrize("scorefct_id", ["pav", "slav", "cc"])
+def test_seq_thiele_irresolute_expands_each_committee_at_most_once(scorefct_id, monkeypatch):
+    num_cand = 8
+    committeesize = 6
+    profile = Profile(num_cand)
+    profile.add_voter(set(range(num_cand)))
+    score_calls = 0
+    original = scores.marginal_thiele_scores_add
+
+    def count_scores(*args):
+        nonlocal score_calls
+        score_calls += 1
+        return original(*args)
+
+    monkeypatch.setattr(scores, "marginal_thiele_scores_add", count_scores)
+    committees = abcrules.compute_seq_thiele_method(
+        scorefct_id, profile, committeesize, resolute=False, max_num_of_committees=None
+    )
+
+    expected = [set(committee) for committee in combinations(profile.candidates, committeesize)]
+    assert committees == expected
+    assert score_calls <= sum(math.comb(num_cand, size) for size in range(committeesize))
 
 
 @pytest.mark.parametrize("parameter", [1.001, "1.1", 1.5, 5, 10, 100.901, "100.901"])
