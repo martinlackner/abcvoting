@@ -9,10 +9,9 @@ authors = [{name = "Martin Lackner", email = "unexpected@sent.at"}]
 description = "A Python library of approval-based committee (ABC) rules"
 readme = "README.md"
 license = {text = "MIT License"}
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -35,7 +34,7 @@ dependencies = [
 dev = [
     "pytest>=6",
     "coverage[toml]>=5.3",
-    "black==26.5.1",
+    "black>=26.12",
     "flake8==7.3.0",
     "Sphinx>=7.0",
     "sphinx-rtd-theme>=1.0.0",
@@ -110,7 +109,7 @@ fail_under = 0
 [tool.black]
 # https://black.readthedocs.io/en/stable/pyproject_toml.html
 line-length = 99
-target-version = ['py310']
+target-version = ['py311']
 exclude = '''
 (
   /(

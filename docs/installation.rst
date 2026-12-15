@@ -16,7 +16,7 @@ Latest development version from source:
 
 Requirements:
 
-- Python 3.10+
+- Python 3.11+
 
 - The following pip packages are required and installed automatically: `gurobipy`, `networkx`, `numpy`, `ruamel.yaml`, `preflibtools`, and `prefsampling`.
 
