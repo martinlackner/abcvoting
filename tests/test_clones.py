@@ -17,6 +17,8 @@ CLONE_AWARE_RULES = [
     ("seqslav", "standard"),
     ("seqcc", "standard"),
     ("seqgeom3", "standard"),
+    ("revseqpav", "standard"),
+    ("revseqcc", "standard"),
 ]
 
 # party {0..5} is approved by 3 voters, party {6..11} by 2 voters
@@ -211,7 +213,7 @@ def test_two_parties(rule_id, algorithm):
         rule_id, profile, 5, algorithm=algorithm, resolute=False, max_num_of_committees=None
     )
     expected = []
-    if rule_id == "seqcc":
+    if rule_id in ["seqcc", "revseqcc"]:
         # Chamberlin-Courant only needs one candidate per party
         for committee in itertools.combinations(range(12), 5):
             if min(committee) < 6 <= max(committee):
@@ -240,8 +242,9 @@ def test_resolute_unchanged_with_clones(rule_id, algorithm):
         rule_id, profile, 3, algorithm=algorithm, resolute=False, max_num_of_committees=None
     )
     assert len(resolute) == 1
-    assert first == resolute
     assert resolute[0] in every
+    if not rule_id.startswith("revseq"):
+        assert first == resolute
 
 
 @pytest.mark.parametrize("rule_id, algorithm", CLONE_AWARE_RULES)

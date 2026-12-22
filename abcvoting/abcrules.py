@@ -1995,14 +1995,17 @@ def _revseq_thiele_resolute(scorefct_id, profile, committeesize):
     return sorted_committees([committee]), detailed_info
 
 
-def _revseq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_committees):
+def _revseq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_committees, compact=False):
     """
     Compute all winning committee (=irresolute) for reverse sequential Thiele methods.
 
     Consider all possible ways to break ties between candidates
-    (aka parallel universe tiebreaking)
+    (aka parallel universe tiebreaking).
+    Clones are removed in reverse order of their indices
+    other winning committees are obtained by replacing candidates with clones
     """
     marginal_scorefct = scores.get_marginal_scorefct(scorefct_id, committeesize)
+    clone_classes = clones.CloneClasses(profile)
 
     full_committee = tuple(profile.candidates)
     comm_scores = {full_committee: scores.thiele_score(scorefct_id, profile, full_committee)}
@@ -2010,23 +2013,37 @@ def _revseq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_co
     for _ in range(profile.num_cand - committeesize):
         comm_scores_next = {}
         for committee, score in comm_scores.items():
+            committee_set = set(committee)
             marg_util_cand = scores.marginal_thiele_scores_remove(
-                marginal_scorefct, profile, set(committee)
+                marginal_scorefct, profile, committee_set
             )
             score_reduction = min(marg_util_cand)
-            # find smallest elements in `marg_util_cand` and return indices
-            cands_to_remove = [
-                cand for cand in profile.candidates if marg_util_cand[cand] == min(marg_util_cand)
-            ]
-            for cand in cands_to_remove:
-                next_committee = tuple(set(committee) - {cand})
+            # remove candidate with smallest loss, only last clone
+            for cand in profile.candidates:
+                if marg_util_cand[cand] != score_reduction:
+                    continue
+                if not clone_classes.is_last(cand, committee_set):
+                    continue  # a clone with a larger index is removed instead
+                next_committee = tuple(sorted(committee_set - {cand}))
                 comm_scores_next[next_committee] = score - score_reduction
-            comm_scores = comm_scores_next
+        comm_scores = comm_scores_next
 
-    committees = sorted_committees(list(comm_scores.keys()))
+    detailed_info = {}
+
+    if compact:
+        compact_committees = []
+        for committee in comm_scores:
+            compact_committees.append(clone_classes.compact(committee))
+        return clones.sorted_compact_committees(compact_committees), detailed_info
+
+    # add obtained committees by replacing candidates with clones
+    all_committees = []
+    for committee in comm_scores:
+        all_committees.extend(clone_classes.expand(committee))
+
+    committees = sorted_committees(all_committees)
     if max_num_of_committees is not None:
         committees = committees[:max_num_of_committees]
-    detailed_info = {}
     return committees, detailed_info
 
 
