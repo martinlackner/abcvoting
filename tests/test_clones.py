@@ -2,6 +2,7 @@ import itertools
 import math
 
 import pytest
+from abcvoting import abcrules, scores
 
 from abcvoting.clones import (
     CloneClasses,
@@ -10,6 +11,19 @@ from abcvoting.clones import (
 )
 from abcvoting.preferences import Profile, Voter
 
+# rules that use clone classes
+CLONE_AWARE_RULES = [
+    ("seqpav", "standard"),
+    ("seqslav", "standard"),
+    ("seqcc", "standard"),
+    ("seqgeom3", "standard"),
+]
+
+# party {0..5} is approved by 3 voters, party {6..11} by 2 voters
+def two_party_profile():
+    profile = Profile(num_cand=12)
+    profile.add_voters([set(range(6))] * 3 + [set(range(6, 12))] * 2)
+    return profile
 
 def test_clone_classes_partition():
     profile = Profile(num_cand=7)
@@ -151,3 +165,95 @@ def test_compact_committee_large_family_is_not_listed():
 def test_compact_committee_invalid(fixed, parts):
     with pytest.raises(ValueError):
         CompactCommittee(fixed, parts)
+
+
+# seq rules with clones tests 
+@pytest.mark.parametrize("rule_id, algorithm", CLONE_AWARE_RULES)
+def test_issue72_example(rule_id, algorithm):
+    # 10 clones, 10 seats
+    profile = Profile(num_cand=10)
+    profile.add_voter(set(range(10)))
+    committees = abcrules.compute(rule_id, profile, 10, algorithm=algorithm, resolute=False)
+    assert committees == [set(range(10))]
+
+
+@pytest.mark.parametrize("scorefct_id", ["pav", "slav", "cc"])
+def test_seq_thiele_searches_over_multisets(scorefct_id, monkeypatch):
+    # 8 clones, 6 seats, need 6 score calculations 
+    profile = Profile(num_cand=8)
+    profile.add_voter(set(range(8)))
+
+    score_calls = 0
+    original = scores.marginal_thiele_scores_add
+
+    def count_scores(*args):
+        nonlocal score_calls
+        score_calls += 1
+        return original(*args)
+
+    monkeypatch.setattr(scores, "marginal_thiele_scores_add", count_scores)
+    committees = abcrules.compute_seq_thiele_method(
+        scorefct_id, profile, 6, resolute=False, max_num_of_committees=None
+    )
+
+    # every choice of 6 out of 8 candidates wins
+    expected = []
+    for committee in itertools.combinations(range(8), 6):
+        expected.append(set(committee))
+    assert committees == expected
+    assert score_calls == 6
+
+
+@pytest.mark.parametrize("rule_id, algorithm", CLONE_AWARE_RULES)
+def test_two_parties(rule_id, algorithm):
+    profile = two_party_profile()
+    committees = abcrules.compute(
+        rule_id, profile, 5, algorithm=algorithm, resolute=False, max_num_of_committees=None
+    )
+    expected = []
+    if rule_id == "seqcc":
+        # Chamberlin-Courant only needs one candidate per party
+        for committee in itertools.combinations(range(12), 5):
+            if min(committee) < 6 <= max(committee):
+                expected.append(set(committee))
+    else:
+        # proportional rules: 3 seats for the first party and 2 for the second
+        for first in itertools.combinations(range(6), 3):
+            for second in itertools.combinations(range(6, 12), 2):
+                expected.append(set(first) | set(second))
+    assert len(committees) == len(expected)
+    for committee in committees:
+        assert committee in expected
+
+
+@pytest.mark.parametrize("rule_id, algorithm", CLONE_AWARE_RULES)
+def test_resolute_unchanged_with_clones(rule_id, algorithm):
+    # 0 and 5 are clones, 1 isnt
+    # ties still broken by smallest idx
+    profile = Profile(num_cand=6)
+    profile.add_voters([{0, 5}, {1}, {0, 1, 5}, {2, 3}, {4}])
+    resolute = abcrules.compute(rule_id, profile, 3, algorithm=algorithm, resolute=True)
+    first = abcrules.compute(
+        rule_id, profile, 3, algorithm=algorithm, resolute=False, max_num_of_committees=1
+    )
+    every = abcrules.compute(
+        rule_id, profile, 3, algorithm=algorithm, resolute=False, max_num_of_committees=None
+    )
+    assert len(resolute) == 1
+    assert first == resolute
+    assert resolute[0] in every
+
+
+@pytest.mark.parametrize("rule_id, algorithm", CLONE_AWARE_RULES)
+@pytest.mark.parametrize("limit", [1, 2, 5, 17])
+def test_max_num_of_committees_with_clones(rule_id, algorithm, limit):
+    profile = two_party_profile()
+    every = abcrules.compute(
+        rule_id, profile, 5, algorithm=algorithm, resolute=False, max_num_of_committees=None
+    )
+    some = abcrules.compute(
+        rule_id, profile, 5, algorithm=algorithm, resolute=False, max_num_of_committees=limit
+    )
+    assert len(some) == limit
+    for committee in some:
+        assert committee in every

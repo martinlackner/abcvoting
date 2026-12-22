@@ -30,6 +30,7 @@ from abcvoting import (
     abcrules_gurobi,
     abcrules_ortools,
     abcrules_pulp,
+    clones,
     misc,
     scores,
 )
@@ -1367,6 +1368,82 @@ def compute_adams(
     return sorted_committees(committees)
 
 
+# get winning committees for irresolute sequential algorithms 
+# compact false: committees are expanded to all clones, compact true: only representatives are stored
+class _WinningCommittees:
+    def __init__(self, clone_classes, max_num_of_committees=None, compact=False):
+        self.clone_classes = clone_classes
+        self.compact = compact
+        self.max_num_of_committees = None if compact else max_num_of_committees
+        self.representatives = {}  # to preserve order of discovery
+        self.committees = set()
+
+    # adds winning committee and its clones 
+    def add(self, committee):
+        if self.clone_classes is None:
+            representative = tuple(sorted(committee))
+        else:
+            representative = self.clone_classes.canonical(committee)
+
+        if representative in self.representatives:
+            return []
+
+        self.representatives[representative] = None
+        if self.compact:
+            return [representative]
+            
+        if self.clone_classes is None:
+            expanded = [representative]
+        else:
+            expanded = self.clone_classes.expand(representative)
+
+        new_committees = []
+        for new_committee in expanded:
+            if self.limit_reached():
+                break
+            if new_committee not in self.committees:
+                self.committees.add(new_committee)
+                new_committees.append(new_committee)
+        return new_committees
+
+    def add_all(self, committees):
+        for committee in committees:
+            if self.limit_reached():
+                break
+            self.add(committee)
+
+    # when resolute=False 
+    # use clone classes to avoid duplicates
+    @classmethod
+    def unless_resolute(cls, profile, resolute, max_num_of_committees=None, compact=False):
+        if resolute:
+            clone_classes = None
+        else:
+            clone_classes = clones.CloneClasses(profile)
+
+        return cls(clone_classes, max_num_of_committees, compact)
+
+    # if search should branch when adding candidate 
+    # only non-added clone with smallest idx is looked at
+    def branches_on(self, cand, committee):
+        return self.clone_classes is None or self.clone_classes.is_next(cand, committee)
+
+    def limit_reached(self):
+        return (
+            self.max_num_of_committees is not None
+            and len(self.committees) >= self.max_num_of_committees
+        )
+
+    def result(self):
+        if self.compact:
+            compact_committees = []
+            for representative in self.representatives:
+                compact_committees.append(self.clone_classes.compact(representative))
+            return clones.sorted_compact_committees(compact_committees)
+
+        return sorted_committees(self.committees)
+
+
 def compute_seq_thiele_method(
     scorefct_id,
     profile,
@@ -1520,17 +1597,20 @@ def _seq_thiele_resolute(scorefct_id, profile, committeesize):
     return sorted_committees([committee]), detailed_info
 
 
-def _seq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_committees):
+def _seq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_committees, compact=False):
     """Compute all winning committee (=irresolute) for sequential Thiele methods.
 
     Consider all possible ways to break ties between candidates
-    (aka parallel universe tiebreaking)
+    (aka parallel universe tiebreaking).
+    Clones get added in order of their indices;
+    every other winning committees is obtained by replacing candidates with clones
     """
     marginal_scorefct = scores.get_marginal_scorefct(scorefct_id, committeesize)
+    clone_classes = clones.CloneClasses(profile)
 
     # build committees starting with the empty set
     partial_committees = [()]
-    winning_committees = set()
+    winning_committees = _WinningCommittees(clone_classes, max_num_of_committees, compact)
     explored_committees = set()
 
     while partial_committees:
@@ -1545,20 +1625,19 @@ def _seq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_commi
         additional_score_cand = scores.marginal_thiele_scores_add(
             marginal_scorefct, profile, committee
         )
+        committee_set = set(committee)
         for cand in profile.candidates:
+            if not clone_classes.is_next(cand, committee_set):
+                continue  # a clone with a smaller idx is considered instead
             if additional_score_cand[cand] >= max(additional_score_cand):
                 new_committee = committee + (cand,)
 
                 if len(new_committee) == committeesize:
-                    new_committee = tuple(sorted(new_committee))
-                    winning_committees.add(new_committee)  # remove duplicate committees
-                    if (
-                        max_num_of_committees is not None
-                        and len(winning_committees) == max_num_of_committees
-                    ):
+                    winning_committees.add(new_committee)  # adds all clone committees
+                    if winning_committees.limit_reached():
                         # sufficiently many winning committees found
                         detailed_info = {}
-                        return sorted_committees(winning_committees), detailed_info
+                        return winning_committees.result(), detailed_info
                 else:
                     # partial committee
                     new_partial_committees.append(new_committee)
@@ -1566,7 +1645,7 @@ def _seq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_commi
         partial_committees += reversed(new_partial_committees)
 
     detailed_info = {}
-    return sorted_committees(winning_committees), detailed_info
+    return winning_committees.result(), detailed_info
 
 
 # Sequential PAV
