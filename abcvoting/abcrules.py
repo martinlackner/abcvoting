@@ -4377,7 +4377,7 @@ def compute_phragmen_enestroem(
 
 
 def _phragmen_enestroem_algorithm(
-    profile, committeesize, algorithm, resolute, max_num_of_committees
+    profile, committeesize, algorithm, resolute, max_num_of_committees, compact=False
 ):
     """
     Algorithm computing Phragmen-Enestroem.
@@ -4402,10 +4402,22 @@ def _phragmen_enestroem_algorithm(
     # price for adding a candidate to the committee
     price = division(sum(initial_voter_budget), committeesize)
     committee_budget_pairs = [(tuple(), initial_voter_budget)]
-    committees = set()
+
+    # clones added in the order of indices when resolute = false
+    committees = _WinningCommittees.unless_resolute(
+        profile, resolute, max_num_of_committees, compact
+    )
+
+    # future of partial committee depends on set of candidates & budget
+    explored = set()
 
     while committee_budget_pairs:
         committee, budget = committee_budget_pairs.pop()
+        state = (tuple(sorted(committee)), tuple(budget))
+        if state in explored:
+            continue
+        explored.add(state)
+
         available_candidates = [cand for cand in profile.candidates if cand not in committee]
         support = {cand: 0 for cand in available_candidates}
         for i, voter in enumerate(profile):
@@ -4427,6 +4439,8 @@ def _phragmen_enestroem_algorithm(
 
         new_committee_budget_pairs = []
         for cand in tied_cands:
+            if not committees.branches_on(cand, committee):
+                continue  
             new_budget = list(budget)  # copy of budget
             if max_support > price:  # supporters can afford it
                 multiplier = division(max_support - price, max_support)
@@ -4438,12 +4452,11 @@ def _phragmen_enestroem_algorithm(
             new_committee = committee + (cand,)
 
             if len(new_committee) == committeesize:
-                new_committee = tuple(sorted(new_committee))
-                committees.add(new_committee)  # remove duplicate committees
-                if max_num_of_committees is not None and len(committees) == max_num_of_committees:
+                committees.add(new_committee)  # also adds all clone committees
+                if committees.limit_reached():
                     # sufficiently many winning committees found
                     detailed_info = {}
-                    return sorted_committees(committees), detailed_info
+                    return committees.result(), detailed_info
             else:
                 # partial committee
                 new_committee_budget_pairs.append((new_committee, new_budget))
@@ -4451,7 +4464,7 @@ def _phragmen_enestroem_algorithm(
         committee_budget_pairs += reversed(new_committee_budget_pairs)
 
     detailed_info = {}
-    return sorted_committees(committees), detailed_info
+    return committees.result(), detailed_info
 
 
 def compute_consensus_rule(
