@@ -1368,7 +1368,7 @@ def compute_adams(
     return sorted_committees(committees)
 
 
-# get winning committees for irresolute sequential algorithms 
+# get winning committees for irresolute sequential algorithms
 # compact false: committees are expanded to all clones, compact true: only representatives are stored
 class _WinningCommittees:
     def __init__(self, clone_classes, max_num_of_committees=None, compact=False):
@@ -1378,7 +1378,7 @@ class _WinningCommittees:
         self.representatives = {}  # to preserve order of discovery
         self.committees = set()
 
-    # adds winning committee and its clones 
+    # adds winning committee and its clones
     def add(self, committee):
         if self.clone_classes is None:
             representative = tuple(sorted(committee))
@@ -1391,7 +1391,7 @@ class _WinningCommittees:
         self.representatives[representative] = None
         if self.compact:
             return [representative]
-            
+
         if self.clone_classes is None:
             expanded = [representative]
         else:
@@ -1412,7 +1412,7 @@ class _WinningCommittees:
                 break
             self.add(committee)
 
-    # when resolute=False 
+    # when resolute=False
     # use clone classes to avoid duplicates
     @classmethod
     def unless_resolute(cls, profile, resolute, max_num_of_committees=None, compact=False):
@@ -1423,7 +1423,7 @@ class _WinningCommittees:
 
         return cls(clone_classes, max_num_of_committees, compact)
 
-    # if search should branch when adding candidate 
+    # if search should branch when adding candidate
     # only non-added clone with smallest idx is looked at
     def branches_on(self, cand, committee):
         return self.clone_classes is None or self.clone_classes.is_next(cand, committee)
@@ -1597,7 +1597,9 @@ def _seq_thiele_resolute(scorefct_id, profile, committeesize):
     return sorted_committees([committee]), detailed_info
 
 
-def _seq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_committees, compact=False):
+def _seq_thiele_irresolute(
+    scorefct_id, profile, committeesize, max_num_of_committees, compact=False
+):
     """Compute all winning committee (=irresolute) for sequential Thiele methods.
 
     Consider all possible ways to break ties between candidates
@@ -1995,7 +1997,9 @@ def _revseq_thiele_resolute(scorefct_id, profile, committeesize):
     return sorted_committees([committee]), detailed_info
 
 
-def _revseq_thiele_irresolute(scorefct_id, profile, committeesize, max_num_of_committees, compact=False):
+def _revseq_thiele_irresolute(
+    scorefct_id, profile, committeesize, max_num_of_committees, compact=False
+):
     """
     Compute all winning committee (=irresolute) for reverse sequential Thiele methods.
 
@@ -3264,7 +3268,7 @@ def _seqphragmen_irresolute(
     if partial_committee is None:
         partial_committee = ()  # build committees starting with the empty set
     else:
-        partial_committee = tuple(partial_committee) #candidates in partial_committee are fixed
+        partial_committee = tuple(partial_committee)  # candidates in partial_committee are fixed
 
     free_candidates = set(profile.candidates) - set(partial_committee)
     clone_classes = clones.CloneClasses(profile, free_candidates)
@@ -3320,7 +3324,7 @@ def _seqphragmen_irresolute(
                 new_committee = committee + (cand,)
 
                 if len(new_committee) == committeesize:
-                    # clones have same approvers, so all committees 
+                    # clones have same approvers, so all committees
                     # from replacing clones return same load distribution
                     for winning_committee in committees.add(new_committee):
                         detailed_info["committee_load_pairs"][winning_committee] = new_load
@@ -3674,15 +3678,17 @@ def _equal_shares_algorithm(
                 start_load=start_load,
             )
         else:
-            compact_committees, detailed_info_phragmen = _seqphragmen_irresolute( # compute representatives only
-            # add clones later
-                profile=profile,
-                committeesize=committeesize,
-                algorithm=algorithm,
-                max_num_of_committees=None,
-                partial_committee=list(_committee),
-                start_load=start_load,
-                compact=True,
+            compact_committees, detailed_info_phragmen = (
+                _seqphragmen_irresolute(  # compute representatives only
+                    # add clones later
+                    profile=profile,
+                    committeesize=committeesize,
+                    algorithm=algorithm,
+                    max_num_of_committees=None,
+                    partial_committee=list(_committee),
+                    start_load=start_load,
+                    compact=True,
+                )
             )
             committees = [compact.representative() for compact in compact_committees]
         winning_committees.add_all(committees)
@@ -3699,7 +3705,7 @@ def _equal_shares_algorithm(
                 committeesize=num_missing,
                 resolute=False,
                 # when resolute=False, AV committees can coincide after replacing clones
-                # so all of them are needed to get max_num_of_committees-many 
+                # so all of them are needed to get max_num_of_committees-many
                 max_num_of_committees=max_num_of_committees if resolute else None,
             )
             for comm in av_committees:
@@ -4239,7 +4245,9 @@ def _maximin_support_resolute(scorefct, profile, committeesize):
     return sorted_committees([committee]), detailed_info
 
 
-def _maximin_support_irresolute(scorefct, profile, committeesize, max_num_of_committees, compact=False):
+def _maximin_support_irresolute(
+    scorefct, profile, committeesize, max_num_of_committees, compact=False
+):
     """Compute all winning committee (=irresolute) for the maximin support method (MMS).
 
     Consider all possible ways to break ties between candidates
@@ -4440,7 +4448,7 @@ def _phragmen_enestroem_algorithm(
         new_committee_budget_pairs = []
         for cand in tied_cands:
             if not committees.branches_on(cand, committee):
-                continue  
+                continue
             new_budget = list(budget)  # copy of budget
             if max_support > price:  # supporters can afford it
                 multiplier = division(max_support - price, max_support)
@@ -4551,7 +4559,9 @@ def compute_consensus_rule(
     return committees
 
 
-def _consensus_rule_algorithm(profile, committeesize, algorithm, resolute, max_num_of_committees, compact=False):
+def _consensus_rule_algorithm(
+    profile, committeesize, algorithm, resolute, max_num_of_committees, compact=False
+):
     """
     Algorithm for computing the consensus rule.
     """

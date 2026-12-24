@@ -29,17 +29,19 @@ CLONE_AWARE_RULES = [
     ("consensus-rule", "standard-fractions"),
 ]
 
+
 # party {0..5} is approved by 3 voters, party {6..11} by 2 voters
 def two_party_profile():
     profile = Profile(num_cand=12)
     profile.add_voters([set(range(6))] * 3 + [set(range(6, 12))] * 2)
     return profile
 
+
 def test_clone_classes_partition():
     profile = Profile(num_cand=7)
     profile.add_voters([{0, 2, 4}, {0, 2, 4, 5}, {1, 3}])
-    clone_classes = CloneClasses(profile) # candidate 6 is approved by noone, forms its own class
-    
+    clone_classes = CloneClasses(profile)  # candidate 6 is approved by noone, forms its own class
+
     assert clone_classes.classes == ((0, 2, 4), (1, 3), (5,), (6,))
     assert clone_classes.class_of[4] == (0, 2, 4)
     assert clone_classes.class_of[3] == (1, 3)
@@ -117,6 +119,7 @@ def test_canonical_and_expand():
 
 # compact committee tests
 
+
 def test_compact_committee_basic():
     compact = CompactCommittee([7], [((0, 1, 2), 2), ((3, 4), 1)])
     assert compact.committeesize == 4
@@ -167,8 +170,8 @@ def test_compact_committee_large_family_is_not_listed():
     "fixed, parts",
     [
         ([0], [((0, 1), 1)]),  # group overlaps fixed candidates
-        ([], [((0, 1), 1), ((1, 2), 1)]),  #groups overlapping
-        ([], [((0, 1), 3)]),  # too many candidates 
+        ([], [((0, 1), 1), ((1, 2), 1)]),  # groups overlapping
+        ([], [((0, 1), 3)]),  # too many candidates
         ([], [((0, 1), -1)]),
     ],
 )
@@ -177,7 +180,7 @@ def test_compact_committee_invalid(fixed, parts):
         CompactCommittee(fixed, parts)
 
 
-# seq rules with clones tests 
+# seq rules with clones tests
 @pytest.mark.parametrize("rule_id, algorithm", CLONE_AWARE_RULES)
 def test_issue72_example(rule_id, algorithm):
     # 10 clones, 10 seats
@@ -189,7 +192,7 @@ def test_issue72_example(rule_id, algorithm):
 
 @pytest.mark.parametrize("scorefct_id", ["pav", "slav", "cc"])
 def test_seq_thiele_searches_over_multisets(scorefct_id, monkeypatch):
-    # 8 clones, 6 seats, need 6 score calculations 
+    # 8 clones, 6 seats, need 6 score calculations
     profile = Profile(num_cand=8)
     profile.add_voter(set(range(8)))
 
@@ -274,7 +277,7 @@ def test_seqphragmen_with_partial_committee_of_clones():
     # candidate 2 is fixed, its clones 0, 1, 3 shouldnt
     # replace it, but they can fill the remaining seats
     profile = Profile(num_cand=5)
-    profile.add_voters([{0, 1, 2, 3}])  
+    profile.add_voters([{0, 1, 2, 3}])
     committees, detailed_info = abcrules._seqphragmen_irresolute(
         profile,
         committeesize=3,
