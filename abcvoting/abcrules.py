@@ -1444,6 +1444,82 @@ class _WinningCommittees:
         return sorted_committees(self.committees)
 
 
+def compute_compact(rule_id, profile, committeesize, algorithm="fastest"):
+    """
+    Create a list of compact committees that describes each winning committee exactly once
+    to prevent exponential winning committees from being returned.
+    """
+
+    rule = Rule(rule_id)
+    if algorithm == "fastest":
+        algorithm = rule.fastest_available_algorithm()
+    rule.verify_compute_parameters(
+        profile=profile,
+        committeesize=committeesize,
+        algorithm=algorithm,
+        resolute=False,
+        max_num_of_committees=None,
+    )
+
+    if rule_id == "seqphragmen":
+        compact_committees, _ = _seqphragmen_irresolute(
+            profile, committeesize, algorithm, max_num_of_committees=None, compact=True
+        )
+    elif rule_id == "maximin-support":
+        if algorithm == "gurobi":
+            scorefct = abcrules_gurobi._gurobi_maximin_support_scorefct
+        elif algorithm == "nx-max-flow":
+            scorefct = abcrules_networkx._nx_maximin_support_scorefct
+        else:
+            raise UnknownAlgorithm(rule_id, algorithm)
+        compact_committees, _ = _maximin_support_irresolute(
+            scorefct, profile, committeesize, max_num_of_committees=None, compact=True
+        )
+    elif rule_id in [
+        "rule-x",
+        "equal-shares",
+        "equal-shares-with-seqphragmen-completion",
+        "equal-shares-with-av-completion",
+        "rule-x-without-phragmen-phase",
+        "equal-shares-without-completion",
+    ]:
+        if rule_id == "equal-shares-with-av-completion":
+            completion = "av"
+        elif rule_id in ["rule-x-without-phragmen-phase", "equal-shares-without-completion"]:
+            completion = None
+        else:
+            completion = "seqphragmen"
+        compact_committees, _ = _equal_shares_algorithm(
+            profile,
+            committeesize,
+            algorithm,
+            resolute=False,
+            max_num_of_committees=None,
+            completion=completion,
+            compact=True,
+        )
+    elif rule_id == "phragmen-enestroem":
+        compact_committees, _ = _phragmen_enestroem_algorithm(
+            profile, committeesize, algorithm, False, None, compact=True
+        )
+    elif rule_id == "consensus-rule":
+        compact_committees, _ = _consensus_rule_algorithm(
+            profile, committeesize, algorithm, False, None, compact=True
+        )
+    elif rule_id.startswith("revseq"):
+        compact_committees, _ = _revseq_thiele_irresolute(
+            rule_id[6:], profile, committeesize, max_num_of_committees=None, compact=True
+        )
+    elif rule_id.startswith("seq"):
+        compact_committees, _ = _seq_thiele_irresolute(
+            rule_id[3:], profile, committeesize, max_num_of_committees=None, compact=True
+        )
+    else:
+        raise NotImplementedError(f"compute_compact() is not available for rule {rule_id}.")
+
+    return compact_committees
+
+
 def compute_seq_thiele_method(
     scorefct_id,
     profile,

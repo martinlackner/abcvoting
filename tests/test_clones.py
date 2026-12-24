@@ -1,5 +1,6 @@
 import itertools
 import math
+import random
 
 import pytest
 from abcvoting import abcrules, scores
@@ -29,12 +30,37 @@ CLONE_AWARE_RULES = [
     ("consensus-rule", "standard-fractions"),
 ]
 
+FAST_CLONE_AWARE_RULES = [
+    (rule_id, algorithm)
+    for rule_id, algorithm in CLONE_AWARE_RULES
+    if rule_id != "maximin-support"  # LP-based, slower
+]
+
 
 # party {0..5} is approved by 3 voters, party {6..11} by 2 voters
 def two_party_profile():
     profile = Profile(num_cand=12)
     profile.add_voters([set(range(6))] * 3 + [set(range(6, 12))] * 2)
     return profile
+
+
+def random_profile(rng):
+    num_cand = rng.randint(2, 7)
+    pool = [
+        set(rng.sample(range(num_cand), rng.randint(0, num_cand)))
+        for _ in range(rng.randint(1, 3))
+    ]
+
+    profile = Profile(num_cand)
+    for _ in range(rng.randint(1, 6)):
+        approved = (
+            rng.choice(pool)
+            if rng.random() < 0.7
+            else set(rng.sample(range(num_cand), rng.randint(0, num_cand)))
+        )
+        profile.add_voter(Voter(approved, weight=rng.choice([1, 1, 2, 3])))
+    committeesize = rng.randint(1, num_cand)
+    return profile, committeesize
 
 
 def test_clone_classes_partition():
@@ -289,3 +315,61 @@ def test_seqphragmen_with_partial_committee_of_clones():
     assert committees == [{0, 1, 2}, {0, 2, 3}, {1, 2, 3}]
     for committee in committees:
         assert tuple(sorted(committee)) in detailed_info["committee_load_pairs"]
+
+
+# compact output
+
+
+@pytest.mark.parametrize("rule_id, algorithm", CLONE_AWARE_RULES)
+def test_compact_all_clones(rule_id, algorithm):
+    profile = Profile(20)
+    profile.add_voter(range(20))
+    result = abcrules.compute_compact(rule_id, profile, 10, algorithm=algorithm)
+    assert len(result) == 1
+    assert str(result[0]) == f"10 of {set(range(20))}"
+    assert result[0].num_committees() == math.comb(20, 10)
+
+
+@pytest.mark.parametrize("rule_id, algorithm", CLONE_AWARE_RULES)
+def test_compact_two_parties(rule_id, algorithm):
+    result = abcrules.compute_compact(rule_id, two_party_profile(), 5, algorithm=algorithm)
+    # number of seats for the larger party
+    seats = sorted(len([c for c in comm.representative() if c < 6]) for comm in result)
+    if rule_id in ["seqcc", "revseqcc"]:
+        assert seats == [1, 2, 3, 4]
+    else:
+        assert seats == [3]
+
+
+@pytest.mark.parametrize("rule_id, algorithm", FAST_CLONE_AWARE_RULES)
+def test_compact_same_as_compute(rule_id, algorithm):
+    rng = random.Random(72)
+    for _ in range(40):
+        profile, committeesize = random_profile(rng)
+        committees = abcrules.compute(
+            rule_id,
+            profile,
+            committeesize,
+            algorithm=algorithm,
+            resolute=False,
+            max_num_of_committees=None,
+        )
+        result = abcrules.compute_compact(rule_id, profile, committeesize, algorithm=algorithm)
+        listed = []
+        for compact in result:
+            listed += [sorted(comm) for comm in compact]
+        assert sorted(listed) == sorted(sorted(comm) for comm in committees)
+
+
+@pytest.mark.parametrize("rule_id", ["pav", "cc", "monroe", "minimaxav", "trivial"])
+def test_compact_not_implemented(rule_id):
+    with pytest.raises(NotImplementedError):
+        abcrules.compute_compact(rule_id, two_party_profile(), 5)
+
+
+def test_compact_cand_names():
+    profile = Profile(4, cand_names="abcd")
+    profile.add_voters([{0, 1, 2}, {3}])
+    result = abcrules.compute_compact("seqpav", profile, 3)
+    assert len(result) == 1
+    assert result[0].str_names(profile.cand_names) == "{d} + 2 of {a, b, c}"
