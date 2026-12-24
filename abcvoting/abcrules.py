@@ -3237,6 +3237,7 @@ def _seqphragmen_irresolute(
     max_num_of_committees,
     start_load=None,
     partial_committee=None,
+    compact=False,
 ):
     """Algorithm for computing irresolute seq-Phragmen (all winning committees)."""
     if algorithm == "float-fractions":
@@ -3263,13 +3264,25 @@ def _seqphragmen_irresolute(
     if partial_committee is None:
         partial_committee = ()  # build committees starting with the empty set
     else:
-        partial_committee = tuple(partial_committee)
+        partial_committee = tuple(partial_committee) #candidates in partial_committee are fixed
+        
+    free_candidates = set(profile.candidates) - set(partial_committee)
+    clone_classes = clones.CloneClasses(profile, free_candidates)
     committee_load_pairs = [(partial_committee, load)]
-    committees = set()
+    committees = _WinningCommittees(clone_classes, max_num_of_committees, compact)
     detailed_info = {"committee_load_pairs": {}}
+    explored = set()
 
     while committee_load_pairs:
         committee, load = committee_load_pairs.pop()
+        loads = []
+        for v in range(len(profile)):
+            loads.append(load[v])
+        state = (tuple(sorted(committee)), tuple(loads))
+        if state in explored:
+            continue
+        explored.add(state)
+        committee_set = set(committee)
         approvers_load = {}
         for cand in profile.candidates:
             approvers_load[cand] = sum(
@@ -3290,6 +3303,8 @@ def _seqphragmen_irresolute(
         # compute new loads
         new_committee_load_pairs = []
         for cand in profile.candidates:
+            if not clone_classes.is_next(cand, committee_set):
+                continue
             if algorithm == "float-fractions":
                 select_cand = misc.isclose(new_maxload[cand], min(new_maxload))
             else:
@@ -3305,22 +3320,20 @@ def _seqphragmen_irresolute(
                 new_committee = committee + (cand,)
 
                 if len(new_committee) == committeesize:
-                    new_committee = tuple(sorted(new_committee))
-                    committees.add(new_committee)  # remove duplicate committees
-                    detailed_info["committee_load_pairs"][new_committee] = new_load
-                    if (
-                        max_num_of_committees is not None
-                        and len(committees) == max_num_of_committees
-                    ):
+                    # clones have same approvers, so all committees 
+                    # from replacing clones return same load distribution
+                    for winning_committee in committees.add(new_committee):
+                        detailed_info["committee_load_pairs"][winning_committee] = new_load
+                    if committees.limit_reached():
                         # sufficiently many winning committees found
-                        return sorted_committees(committees), detailed_info
+                        return committees.result(), detailed_info
                 else:
                     # partial committee
                     new_committee_load_pairs.append((new_committee, new_load))
         # add new committee/load pairs in reversed order, so that tiebreaking is correct
         committee_load_pairs += reversed(new_committee_load_pairs)
 
-    return sorted_committees(committees), detailed_info
+    return committees.result(), detailed_info
 
 
 def compute_rule_x(

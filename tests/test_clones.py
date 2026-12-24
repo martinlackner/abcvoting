@@ -19,6 +19,8 @@ CLONE_AWARE_RULES = [
     ("seqgeom3", "standard"),
     ("revseqpav", "standard"),
     ("revseqcc", "standard"),
+    ("seqphragmen", "standard-fractions"),
+    ("seqphragmen", "float-fractions"),
 ]
 
 # party {0..5} is approved by 3 voters, party {6..11} by 2 voters
@@ -260,3 +262,21 @@ def test_max_num_of_committees_with_clones(rule_id, algorithm, limit):
     assert len(some) == limit
     for committee in some:
         assert committee in every
+
+
+def test_seqphragmen_with_partial_committee_of_clones():
+    # candidate 2 is fixed, its clones 0, 1, 3 shouldnt
+    # replace it, but they can fill the remaining seats
+    profile = Profile(num_cand=5)
+    profile.add_voters([{0, 1, 2, 3}])  
+    committees, detailed_info = abcrules._seqphragmen_irresolute(
+        profile,
+        committeesize=3,
+        algorithm="standard-fractions",
+        max_num_of_committees=None,
+        partial_committee=[2],
+        start_load=[0],
+    )
+    assert committees == [{0, 1, 2}, {0, 2, 3}, {1, 2, 3}]
+    for committee in committees:
+        assert tuple(sorted(committee)) in detailed_info["committee_load_pairs"]
