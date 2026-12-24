@@ -3265,7 +3265,7 @@ def _seqphragmen_irresolute(
         partial_committee = ()  # build committees starting with the empty set
     else:
         partial_committee = tuple(partial_committee) #candidates in partial_committee are fixed
-        
+
     free_candidates = set(profile.candidates) - set(partial_committee)
     clone_classes = clones.CloneClasses(profile, free_candidates)
     committee_load_pairs = [(partial_committee, load)]
@@ -4225,7 +4225,7 @@ def _maximin_support_resolute(scorefct, profile, committeesize):
     return sorted_committees([committee]), detailed_info
 
 
-def _maximin_support_irresolute(scorefct, profile, committeesize, max_num_of_committees):
+def _maximin_support_irresolute(scorefct, profile, committeesize, max_num_of_committees, compact=False):
     """Compute all winning committee (=irresolute) for the maximin support method (MMS).
 
     Consider all possible ways to break ties between candidates
@@ -4233,28 +4233,36 @@ def _maximin_support_irresolute(scorefct, profile, committeesize, max_num_of_com
     """
     # build committees starting with the empty set
     partial_committees = [()]
-    winning_committees = set()
+    clone_classes = clones.CloneClasses(profile)
+    winning_committees = _WinningCommittees(clone_classes, max_num_of_committees, compact)
+    explored_committees = set()
 
     while partial_committees:
         new_partial_committees = []
         committee = partial_committees.pop()
+
+        # support vals depend on selected candidates
+        committee_key = tuple(sorted(committee))
+        if committee_key in explored_committees:
+            continue
+        explored_committees.add(committee_key)
+
         additional_score_cand = scorefct(profile, committee)
-        remaining_cands = set(profile.candidates) - set(committee)
+        committee_set = set(committee)
+        remaining_cands = sorted(set(profile.candidates) - committee_set)
         highest_score = max(additional_score_cand[cand] for cand in remaining_cands)
         for cand in remaining_cands:
+            if not clone_classes.is_next(cand, committee_set):
+                continue  # clone with smaller idx used instead
             if additional_score_cand[cand] >= highest_score - 1e-7:  # ILP float accuracy
                 new_committee = committee + (cand,)
 
                 if len(new_committee) == committeesize:
-                    new_committee = tuple(sorted(new_committee))
-                    winning_committees.add(new_committee)  # remove duplicate committees
-                    if (
-                        max_num_of_committees is not None
-                        and len(winning_committees) == max_num_of_committees
-                    ):
+                    winning_committees.add(new_committee)  # add all clone committees
+                    if winning_committees.limit_reached():
                         # sufficiently many winning committees found
                         detailed_info = {}
-                        return sorted_committees(winning_committees), detailed_info
+                        return winning_committees.result(), detailed_info
                 else:
                     # partial committee
                     new_partial_committees.append(new_committee)
@@ -4262,7 +4270,7 @@ def _maximin_support_irresolute(scorefct, profile, committeesize, max_num_of_com
         partial_committees += reversed(new_partial_committees)
 
     detailed_info = {}
-    return sorted_committees(winning_committees), detailed_info
+    return winning_committees.result(), detailed_info
 
 
 def compute_phragmen_enestroem(

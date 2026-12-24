@@ -21,6 +21,7 @@ CLONE_AWARE_RULES = [
     ("revseqcc", "standard"),
     ("seqphragmen", "standard-fractions"),
     ("seqphragmen", "float-fractions"),
+    ("maximin-support", "nx-max-flow"),
 ]
 
 # party {0..5} is approved by 3 voters, party {6..11} by 2 voters
