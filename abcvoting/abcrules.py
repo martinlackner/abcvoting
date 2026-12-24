@@ -3625,6 +3625,7 @@ def _equal_shares_algorithm(
     max_num_of_committees=None,
     completion="seqphragmen",
     per_voter_budget=None,
+    compact=False,
 ):
     """Algorithm for the Method of Equal Shares."""
 
@@ -3673,17 +3674,18 @@ def _equal_shares_algorithm(
                 start_load=start_load,
             )
         else:
-            committees, detailed_info_phragmen = _seqphragmen_irresolute(
+            compact_committees, detailed_info_phragmen = _seqphragmen_irresolute( # compute representatives only
+            # add clones later
                 profile=profile,
                 committeesize=committeesize,
                 algorithm=algorithm,
-                max_num_of_committees=max_num_of_committees,
-                # TODO: verify whether returing only max_num_of_committees many committees
-                # is fine here
+                max_num_of_committees=None,
                 partial_committee=list(_committee),
                 start_load=start_load,
+                compact=True,
             )
-        winning_committees.update([tuple(sorted(committee)) for committee in committees])
+            committees = [compact.representative() for compact in compact_committees]
+        winning_committees.add_all(committees)
         detailed_info["phragmen_phase"] = detailed_info_phragmen
         # after filling the remaining spots these committees have size `committeesize`
 
@@ -3696,7 +3698,9 @@ def _equal_shares_algorithm(
                 profile=profile,
                 committeesize=num_missing,
                 resolute=False,
-                max_num_of_committees=max_num_of_committees,
+                # when resolute=False, AV committees can coincide after replacing clones
+                # so all of them are needed to get max_num_of_committees-many 
+                max_num_of_committees=max_num_of_committees if resolute else None,
             )
             for comm in av_committees:
                 new_comm = set(_committee).union(comm)
@@ -3706,9 +3710,7 @@ def _equal_shares_algorithm(
                     raise RuntimeError("Critical bug. This condition should not be satisfiable.")
 
             if new_winning_committees:
-                winning_committees.update(
-                    [tuple(sorted(committee)) for committee in new_winning_committees]
-                )
+                winning_committees.add_all(new_winning_committees)
                 detailed_info["av_phase"] = detailed_info_av
                 break
             else:
@@ -3740,7 +3742,11 @@ def _equal_shares_algorithm(
             for vi, voter in enumerate(profile)
         }
     committee_budget_pairs = [(tuple(), start_budget)]
-    winning_committees = set()
+    # clones added in order of indices when resolute = false
+    winning_committees = _WinningCommittees.unless_resolute(
+        profile, resolute, max_num_of_committees, compact
+    )
+
     detailed_info = {
         "next_cand": [],
         "cost": [],
@@ -3750,8 +3756,19 @@ def _equal_shares_algorithm(
         "phragmen_start_load": None,
     }
 
+    # future of partial committees depends on set of candidates & budget
+    explored = set()
+
     while committee_budget_pairs:
         committee, budget = committee_budget_pairs.pop()
+
+        budgets = []
+        for v in range(len(profile)):
+            budgets.append(budget[v])
+        state = (tuple(sorted(committee)), tuple(budgets))
+        if state in explored:
+            continue
+        explored.add(state)
 
         available_candidates = [cand for cand in profile.candidates if cand not in committee]
         min_q = {}
@@ -3766,6 +3783,8 @@ def _equal_shares_algorithm(
 
             new_committee_budget_pairs = []
             for next_cand in sorted(tied_cands):
+                if not winning_committees.branches_on(next_cand, committee):
+                    continue
                 new_budget = dict(budget)
                 for v, voter in enumerate(profile):
                     if next_cand in voter.approved:
@@ -3780,14 +3799,10 @@ def _equal_shares_algorithm(
                     detailed_info["budget"].append(new_budget)
 
                 if len(new_committee) == committeesize:
-                    new_committee = tuple(sorted(new_committee))
-                    winning_committees.add(new_committee)  # remove duplicate committees
-                    if (
-                        max_num_of_committees is not None
-                        and len(winning_committees) == max_num_of_committees
-                    ):
+                    winning_committees.add(new_committee)  # adds all clone committees
+                    if winning_committees.limit_reached():
                         # sufficiently many winning committees found
-                        return sorted_committees(winning_committees), detailed_info
+                        return winning_committees.result(), detailed_info
                 else:
                     # partial committee
                     new_committee_budget_pairs.append((new_committee, new_budget))
@@ -3800,7 +3815,7 @@ def _equal_shares_algorithm(
 
         else:  # no affordable candidates remain
             if not completion or completion.lower == "none":
-                winning_committees.add(tuple(sorted(committee)))
+                winning_committees.add(committee)
             elif completion == "seqphragmen":
                 # fill committee via seq-Phragmen
                 phragmen_phase(committee, budget)
@@ -3809,11 +3824,10 @@ def _equal_shares_algorithm(
             else:
                 raise ValueError(f"completion argument {completion} unknown.")
 
-        if max_num_of_committees is not None and len(winning_committees) >= max_num_of_committees:
-            winning_committees = sorted_committees(winning_committees)[:max_num_of_committees]
+        if winning_committees.limit_reached():
             break
 
-    return sorted_committees(winning_committees), detailed_info
+    return winning_committees.result(), detailed_info
 
 
 def _equal_shares_algorithm_with_increment_completion(
