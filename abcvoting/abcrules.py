@@ -4551,7 +4551,7 @@ def compute_consensus_rule(
     return committees
 
 
-def _consensus_rule_algorithm(profile, committeesize, algorithm, resolute, max_num_of_committees):
+def _consensus_rule_algorithm(profile, committeesize, algorithm, resolute, max_num_of_committees, compact=False):
     """
     Algorithm for computing the consensus rule.
     """
@@ -4573,10 +4573,20 @@ def _consensus_rule_algorithm(profile, committeesize, algorithm, resolute, max_n
 
     initial_voter_budget = [0] * len(profile)
     committee_budget_pairs = [(tuple(), initial_voter_budget)]
-    committees = set()
+
+    committees = _WinningCommittees.unless_resolute(
+        profile, resolute, max_num_of_committees, compact
+    )
+
+    explored = set()
 
     while committee_budget_pairs:
         committee, budget = committee_budget_pairs.pop()
+
+        state = (tuple(sorted(committee)), tuple(budget))
+        if state in explored:
+            continue
+        explored.add(state)
 
         for i, _ in enumerate(profile):
             budget[i] += profile[i].weight  # weight is 1 by default
@@ -4602,6 +4612,9 @@ def _consensus_rule_algorithm(profile, committeesize, algorithm, resolute, max_n
 
         new_committee_budget_pairs = []
         for cand in tied_cands:
+            if not committees.branches_on(cand, committee):
+                continue
+
             new_budget = list(budget)  # copy of budget
             for i in supporters[cand]:
                 new_budget[i] -= profile[i].weight * division(
@@ -4610,12 +4623,11 @@ def _consensus_rule_algorithm(profile, committeesize, algorithm, resolute, max_n
             new_committee = committee + (cand,)
 
             if len(new_committee) == committeesize:
-                new_committee = tuple(sorted(new_committee))
-                committees.add(new_committee)  # remove duplicate committees
-                if max_num_of_committees is not None and len(committees) == max_num_of_committees:
+                committees.add(new_committee)  # also adds all clone committees
+                if committees.limit_reached():
                     # sufficiently many winning committees found
                     detailed_info = {}
-                    return sorted_committees(committees), detailed_info
+                    return committees.result(), detailed_info
             else:
                 # partial committee
                 new_committee_budget_pairs.append((new_committee, new_budget))
@@ -4623,7 +4635,7 @@ def _consensus_rule_algorithm(profile, committeesize, algorithm, resolute, max_n
         committee_budget_pairs += reversed(new_committee_budget_pairs)
 
     detailed_info = {}
-    return sorted_committees(committees), detailed_info
+    return committees.result(), detailed_info
 
 
 def compute_trivial_rule(

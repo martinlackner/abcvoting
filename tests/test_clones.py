@@ -26,6 +26,7 @@ CLONE_AWARE_RULES = [
     ("equal-shares-with-av-completion", "standard-fractions"),
     ("equal-shares-without-completion", "standard-fractions"),
     ("phragmen-enestroem", "standard-fractions"),
+    ("consensus-rule", "standard-fractions"),
 ]
 
 # party {0..5} is approved by 3 voters, party {6..11} by 2 voters
